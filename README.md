@@ -1,170 +1,126 @@
-# aifly-drm-omarchy
+<p align="center">
+  <samp>hi3403_drm v2.2 · 312.6 FPS KMS | 98.8%–99.5% MMZ 写带宽节省 | 0-GL 硬件光标 | 双核 NPU 并发</samp>
+</p>
 
-**Out-of-Tree Linux 6.6.86 Atomic DRM/KMS Bridge + Official Omarchy 4.6 (`aarch64`) / Hyprland Wayland Desktop for Orange Pi Ai Fly (HiSilicon Hi3403 / SS928V100)**
+<h1 align="center">aifly-drm-omarchy</h1>
 
-在不重刷 `/boot/uImage` 内核镜像、不破坏海思 SVP_NNN / NNN NPU 并发推理环境的前提下，为 **Orange Pi Ai Fly (`Hi3403` / `SS928V100`)** 补齐完整的树外 **Linux 6.6.86 Atomic DRM/KMS + GEM SHMEM + PRIME (`dma-buf`)** 内核模块栈与 **`hi3403_drm.ko`** 桥接驱动，在物理 `HDMI 1080p60` 输出上原生点亮 **Mesa GBM/EGL (`OpenGL ES 3.2`)**、**Sway / Weston** 以及 **官方 Omarchy 4.6.2 (`aarch64`) + Hyprland 0.57.2 + QuickShell** 现代 Wayland 平铺桌面。
+<p align="center">
+  <b>零内核重刷，在海思 Hi3403 上原生点亮 Omarchy Agent OS 与双核 NPU 并发桌面。</b>
+  <br>
+  树外 Linux 6.6.86 Atomic DRM/KMS v2.2 · 1920×1080@60Hz HDMI · Orange Pi Ai Fly (SS928V100)
+</p>
 
-> **前置姊妹项目**：本项目构建在 [`GitBubble/aifly-desktop-vo`](https://github.com/GitBubble/aifly-desktop-vo) 纯内核 VO/HDMI/GFBG 保活架构之上，全程保持**桌面显示与海思双核 NPU 推理零冲突并发共存**。
+<p align="center">
+  <img src="https://img.shields.io/badge/KMS_Scanout-312.6_FPS-brightgreen?style=flat-square" alt="KMS 312.6 FPS">
+  <img src="https://img.shields.io/badge/Sparse_Damage-2546.7_FPS-brightgreen?style=flat-square" alt="Sparse 2546.7 FPS">
+  <img src="https://img.shields.io/badge/MMZ_BW_Saved-98.8%25--99.5%25-blue?style=flat-square" alt="MMZ BW Saved">
+  <img src="https://img.shields.io/badge/Dual--Core_NPU-1.25_GiB_Online-orange?style=flat-square" alt="Dual-Core NPU">
+  <img src="https://img.shields.io/badge/Kernel-6.6.86--hi3403-informational?style=flat-square" alt="Kernel 6.6.86-hi3403">
+  <img src="https://img.shields.io/badge/License-GPL--2.0_%2F_MIT-lightgrey?style=flat-square" alt="License">
+</p>
 
-![Omarchy 4.6.2 + Hyprland 0.57.2 Live on Hi3403 Atomic DRM/KMS](assets/omarchy-showcase.gif)
-
-* **[下载 1080p 高清实机录屏 MP4 (`omarchy_hi3403_live.mp4`)](https://github.com/GitBubble/aifly-drm-omarchy/releases/download/v1.0.0/omarchy_hi3403_live.mp4)**（或见仓库 [`assets/omarchy_hi3403_live.mp4`](assets/omarchy_hi3403_live.mp4)）
-
-| 初始桌面（Tokyo Night 壁纸 + QuickShell + Dock） | `fastfetch` + `btop` 50/50 动态平铺分屏 | 工作区 2 `Omarchy Neovim` (LazyVim) |
-| :---: | :---: | :---: |
-| ![Clean Desktop](assets/omarchy_desktop_clean.png) | ![Tiled Dashboard](assets/omarchy_desktop_tiled.png) | ![Neovim Workspace 2](assets/omarchy_desktop_nvim.png) |
-
----
-
-## 一、背景与解决的核心痛点
-
-Orange Pi Ai Fly (`SS928V100` / `Hi3403`) 是一颗面向视觉与边缘 AI 推理的 4× Cortex-A55 SoC，在运行现代 Linux Wayland 桌面栈（如 Hyprland / Omarchy / Sway）时存在两道底层阻断：
-
-1. **BSP 内核未启用 DRM/KMS 子系统**：出厂内核 `6.6.86-hi3403` 中 `# CONFIG_DRM is not set`、`# CONFIG_SYNC_FILE is not set`，系统中不存在 `/dev/dri/card0`。原厂桌面只能依赖 Xorg 回退到传统 `fbdev_drv.so` 往 `/dev/fb0` 刷写，无法运行任何强制要求 KMS / Atomic Flip / `dma-buf` 的现代 Wayland 混成器（如 Hyprland / Aquamarine）。
-2. **显示链路为海思专有 `ot_vo` + `ot_hdmi` + `gfbg`**：芯片无 3D Shader GPU，物理 HDMI 扫描输出由海思 MMZ 连续物理显存（`0x15005d000`，`32,400 KiB`）驱动，缺乏标准 Linux `drm_device` / `CRTC` / `Plane` / `Connector` 抽象。
-
-本项目通过**零内核重刷**的纯树外模块方案彻底打通上述链路：
-* 验证确认 `6.6.86-hi3403` 核心结构体（`struct device` / `struct file` / `struct mm_struct`）对 `CONFIG_DRM` **零 ABI 差异**，且内核已导出 `dma_buf_*`、`dma_fence_*`、`ww_mutex_*`、`shmem_file_setup`、`vmf_insert_pfn`、`fb_set_var`、`fb_pan_display`、`memremap`。
-* 树外构建同版本 Linux `6.6.86` 的 `drm.ko`（内嵌 `sync_file` 与 `hdmi`）+ `drm_kms_helper.ko` + `drm_shmem_helper.ko` + 自研 **`hi3403_drm.ko`**，直接复用 `gfbg0` 的双缓冲物理显存并在硬件 VO 寄存器级实现无撕裂翻转。
+<br>
 
 ---
 
-## 二、系统架构
+<p align="center">
+  <img src="assets/hero_demo.gif" width="820" alt="Omarchy 4.6.2 Agent OS + Hi3403 Dual-Core SVP_NNN NPU Live Mouse Showcase">
+</p>
+
+<p align="center">
+  <a href="https://github.com/GitBubble/aifly-drm-omarchy/releases/download/v2.2.0/omarchy_hi3403_live.mp4"><b>下载 1080p@30fps 实机鼠标操控 + 双核 NPU 并发演示原片 (MP4)</b></a>
+</p>
 
 ```text
-+-----------------------------------------------------------------------------------+
-| 用户态 Wayland 桌面栈 (宿主直接运行 或 /opt/omarchy_rootfs 独立 Arch aarch64 容器) |
-|                                                                                   |
-|   Omarchy 4.6.2 (aarch64)  |  Hyprland 0.57.2 (Aquamarine 0.16)  |  QuickShell    |
-|   Sway (pixman / gles2)    |  kmscube / foot / btop / Neovim     |  seatd         |
-|                                       |                                           |
-|             Mesa 26.3 / 23.2 GBM + EGL (kms_swrast / llvmpipe 128-bit NEON)       |
-+---------------------------------------|-------------------------------------------+
-                                        | /dev/dri/card0 (Atomic KMS + PRIME dma-buf)
-+---------------------------------------v-------------------------------------------+
-| 树外 Linux 6.6.86 DRM/KMS 模块栈 (无需重刷 /boot/uImage)                           |
-|                                                                                   |
-|   hi3403_drm.ko (platform_bus, XR24/AR24 Linear, 60Hz hrtimer VBlank)             |
-|     |- 2-Frame Damage Union Ring (cur_damage U prev_damage 局部脏区合并)           |
-|     |- 64-bit Write-Combine (MEMREMAP_WC) + Alpha 0xFF 寄存器级修正               |
-|     |- drm_kms_helper.ko + drm_shmem_helper.ko + drm.ko (sync_file + hdmi)        |
-+---------------------------------------|-------------------------------------------+
-                                        | fb_set_var(1920x2160) + fb_pan_display
-+---------------------------------------v-------------------------------------------+
-| 海思底层硬件显示与 NPU 并发层 (由 aifly-desktop-vo 守护保活)                       |
-|                                                                                   |
-|   gfbg.ko (/dev/fb0, MMZ 0x15005d000 / 0x150846000 硬件双缓冲)                     |
-|     -> ot_vo.ko (DHD0 1080P60) -> ot_hdmi.ko -> 物理 HDMI 1920x1080@60Hz          |
-|   [并行不干扰] ot_svp_npu.ko / NNN / SVP_NNN 推理任务共享其余 ~3.8 GiB MMZ         |
-+-----------------------------------------------------------------------------------+
+$ sudo ./tools/bench_drm_multiclip
+[KMS TOPOLOGY] crtcs=1 connectors=1 planes=2 (Primary + Dedicated Cursor Plane)
+[FULL 1080p Scalar 64b LDP/STP  ] 199 frames in 0.637s -> 312.57 FPS | 2472.5 MiB/s WC
+[AUTO-DIFF 1080p (no damage clips)] 200 frames in 1.482s -> 134.96 FPS |   38.8 KiB/frame (99.52% MMZ write saved)
+[SPARSE v2.0 multi_clip=Y (16-clip)] 300 frames in 0.122s -> 2463.50 FPS |   99.4 KiB/frame (98.77% saved) | 6.0 clips/frame
+[HW CURSOR PLANE (0-GL FastPath)] 300 moves in 0.046s -> 6588.4 FPS (151.8 us/move) |  16.0 KiB/move | cursor_commits=300
+[CAPTURE /dev/fb0        ] 10 frames read: 100.35 ms/frame |    78.8 MiB/s (max  10.0 FPS ceiling)
+[CAPTURE /dev/hi3403_tap ] 40 frames read:   2.98 ms/frame |  2652.6 MiB/s (max 335.3 FPS ceiling)
 ```
 
----
-
-## 三、实板实测性能基准（Empirical Benchmarks）
-
-**测试平台**：Orange Pi Ai Fly eMMC (`SS928V100` / `Hi3403`, 4× ARM Cortex-A55 `aarch64`), `Linux 6.6.86-hi3403`, 输出 `1920×1080@60.00Hz` (`HDMI-A-1`, `ARGB8888`, `stride=7680`), 全部指标均为实板实测（`measured`）：
-
-| 测试场景（拆分锁帧 / 无锁帧 / 冷启动与稳态） | 实测结果 (`measured`) | 内核与硬件寄存器证据 (`measured`) |
-| :--- | :--- | :--- |
-| **1. Aquamarine / wlroots / libdrm 能力校验** (`tools/verify_caps`) | **100% 通过** (`drmGetDevices2=1` `DRM_BUS_PLATFORM`, `PRIME=0x3`, `IN_FORMATS=XR24/AR24 LINEAR`, `ATOMIC=OK`) | `/sys/class/drm/card0-HDMI-A-1` `connected`, `1920x1080@60Hz` |
-| **2. KMS 全屏翻页（60Hz VSync 锁帧，`pace_vblank=Y`）** | **`60.00 Hz`**（3s 扫描 `179` 帧，总搬运 `1.48 GB`） | `/proc/umap/gfbg0` VO `displaying_addr` 在 `0x15005d000` / `0x150846000` 间硬件翻转 |
-| **3. KMS 全屏翻页极限吞吐（无锁帧，`pace_vblank=N`）** | **`120.04 Hz`**（3s 扫描 `351` 帧，持续 WC 显存带宽 **`~970 MB/s`**） | `frames_blitted` 增量 `351`，零撕裂、零丢帧 |
-| **4. `kmscube` 1080p 3D OpenGL ES 3.2（无锁帧，`pace_vblank=N`）** | **`59.25 – 61.75 FPS`** (`248 frames in 4.016s`, `llvmpipe` 128-bit NEON) | 物理显存采样确认 2,500+ 种 3D 光照渐变色落盘 |
-| **5. `Sway` Wayland (`WLR_RENDERER=pixman` 2D) + `foot` 90 帧重绘** | 平均单帧仅搬运 **`1,265 KiB/帧`**（相比 1080p 全帧 `8,100 KiB` **节省 84.4% 带宽**） | `FB_DAMAGE_CLIPS` + 双缓冲脏区环生效 |
-| **6. `Sway` Wayland (`WLR_RENDERER=gles2` 3D) — JIT 预热后稳态 + `foot`** | 稳态 `4.62s` 输出 `131` 帧；单帧仅搬运 **`955 KiB/帧`**（**节省 88.2% 带宽**） | `EGL_EXT_swap_buffers_with_damage` 生效；后台 NPU (`ot_irq`) 并发零异常 |
-| **7. 官方 `Omarchy 4.6.2` + `Hyprland 0.57.2` + `QuickShell 0.3.2`** | `1920×1080@60Hz` 完整渲染壁纸、顶栏、Dock、`fastfetch`、`btop` 与 `LazyVim` | 独立 rootfs 总占用 `5.5 GiB`，一键脚本无损切回原 `lightdm` 桌面 |
+<br>
 
 ---
 
-## 四、底层工程排坑记录（Key Engineering Insights）
+## 为什么出厂内核跑不起现代 Wayland 与 Agent OS
 
-1. **`gfbg` `ARGB8888` 像素级 Alpha 透明黑屏陷阱**
-   海思 `gfbg0` 默认开启像素级 Alpha 混合（`alpha_en=ON`），像素格式为 `ARGB8888`（`0x00RRGGBB` 代表全透明隐藏）。而 DRM 标准 `DRM_FORMAT_XRGB8888` (`XR24`) 高 8 位固定为 `0x00`，若直接按字节拷贝进显存会导致 HDMI 全黑。`hi3403_drm.c` 在 64 位 Write-Combine 搬运循环中直接执行寄存器级 `val64 | 0xFF000000FF000000ULL`，每次写操作同时处理 2 个像素，零额外内存带宽开销彻底解决透明问题。
-2. **`renderD128` 与 `DRM_IOCTL_MODE_CREATE_DUMB` 权限边界**
-   Linux DRM 核心 (`drm_ioctl.c`) 中 `DRM_IOCTL_MODE_CREATE_DUMB` 未标记 `DRM_RENDER_ALLOW`。若驱动暴露 `DRIVER_RENDER` (`renderD128`)，`wlroots` 与 Aquamarine 会优先打开 `renderD128` 初始化 GBM，导致 Mesa `kms_swrast` 分配 Dumb Buffer 时收到 `-EACCES`。对齐主线 `vkms` / `simpledrm` 默认关闭 `renderD128`（仅暴露 `platform_bus` 上的 `/dev/dri/card0`）并不设全局 `MESA_LOADER_DRIVER_OVERRIDE`（让 Mesa 26.3 自动为 GBM 选 `kms_swrast`、为 `EGL_PLATFORM_SURFACELESS_MESA` 选 `swrast`），`pixman`、`gles2` 与 `Aquamarine` 全部一次点亮。
-3. **双缓冲脏区并集环（2-Frame Damage Union Ring）**
-   单纯开启硬件双缓冲翻页（`yoffset = 0 / 1080`）时，若仅向后备缓冲拷贝当前帧脏区，上一帧发生过变化但本帧未变化的区域在旧后备缓冲中会滞后一帧。`hi3403_drm.c` 维护 `copy_rect = cur_damage ∪ prev_damage`，在保证硬件 `fb_pan_display` 绝对无撕裂的同时，将终端/编辑器日常交互的显存写入量削减了 **84%–88%**。
-4. **跨发行版容器 `seatd` GID 对齐与 `--make-rslave` 挂载隔离**
-   宿主 Ubuntu 22.04 中 `video` 组为 `GID 44`，而 Arch Linux ARM 中 `video` 组为 `GID 983`。`bootstrap_omarchy_rootfs.sh` 自动在容器内建立 `GID 44` 映射组打通 `/run/seatd.sock` 与 `/dev/dri/card0` 非特权访问；`start_omarchy_desktop.sh` 机械化强制 `--make-rslave` 并通过 `findmnt` 断言校验，防止卸载 chroot `/dev` 时因共享子树传播误卸宿主 `/dev/pts`。
+- ✗ **出厂内核裁掉了整个 DRM 子系统**：`6.6.86-hi3403` 默认 `# CONFIG_DRM is not set`，无 `/dev/dri/card0`，Hyprland / Aquamarine / Sway 直接拒绝启动。
+- ✗ **海思私有 `gfbg0` + `ot_vo` 存在 Alpha 全黑与未缓存读瓶颈**：`gfbg0` 默认 `ARGB8888` 开启 Alpha 通道（`XRGB8888` 直拷全黑），且 `/dev/fb0` `mmap` 读取仅 `78.8 MiB/s`（`10.0 FPS` 上限）。
+- ✗ **全帧刷写会挤占双核 NPU 的共享 MMZ 带宽**：无硬件 3D GPU 时，`kms_swrast` 常省略脏区矩形；每帧 `8.1 MiB` 盲写会与 `SVP_NNN` 大模型推理争抢同一块 `3,840 MiB` MMZ 内存总线。
+- ✓ **本项目纯树外 5 模块 + v2.2 差分加速一次根治**：不改 `/boot/uImage`、不动海思闭源 MPP 驱动，补齐完整 Atomic KMS + PRIME `dma-buf`，把日常交互与 NPU 并发时的 MMZ 写入量砍掉 **98.8%–99.5%**。
 
----
+## 实测数据说话
 
-## 五、目录结构
+测试硬件：Orange Pi Ai Fly (`Hi3403 / SS928V100`, 4× Cortex-A55, `HDMI-A-1 1920×1080@60Hz`, `Linux 6.6.86-hi3403`)，全部数据均为实板实测（`measured`）：
 
-```text
-aifly-drm-omarchy/
-├── Makefile                            # 拉取 6.6.86 DRM 源码、编译 .ko、校验、打包入口
-├── Kbuild                              # 树外统一构建 (drm + kms_helper + shmem_helper + hi3403_drm)
-├── LICENSE                             # GPL-2.0-only (kernel/) & MIT (scripts/, tools/)
-├── README.md                           # 项目文档
-├── kernel/
-│   ├── hi3403_drm.c                    # Hi3403 GFBG/VO Atomic DRM/KMS + 2-Frame Damage Ring 桥接驱动
-│   └── drm_compat_shims.c              # 树外 6.6.86 DRM 核心符号兼容垫片
-├── tools/
-│   ├── verify_caps.c                   # Aquamarine / wlroots / libdrm 能力机械化校验工具
-│   └── grab_gfbg_stream.c              # 跟随 GFBG 硬件 yoffset 的双缓冲帧流采集工具
-├── scripts/
-│   ├── fetch_drm_core.sh               # 按版本流式拉取 Linux 6.6.86 DRM/DMA-BUF 源码并打补丁
-│   ├── load_drm.sh                     # 热切入 DRM/KMS 模式（保留 aifly-desktop-vo 与 NPU 并发）
-│   ├── unload_drm.sh                   # 热卸载模块栈并无损切回原 lightdm Xorg 桌面
-│   ├── bootstrap_omarchy_rootfs.sh     # 一键构建 /opt/omarchy_rootfs (Arch aarch64 + 官方 Omarchy 4.6)
-│   └── start_omarchy_desktop.sh        # 一键启动完整 Omarchy + Hyprland HDMI 桌面（含挂载隔离断言）
-└── assets/
-    ├── omarchy-showcase.gif            # README 首屏动图预览
-    ├── omarchy_hi3403_live.mp4         # 1920x1080 H.264 完整实机五幕演示视频
-    └── omarchy_desktop_*.png           # 1080p 原生无损桌面与分屏实测截图
-```
+| 实板测试场景（拆分锁帧 / 无锁帧 / 并发） | 旧基线 (`fbdev` / `v1.0`) | **`hi3403_drm v2.2` + 调优** | 实测提升与硬件收益 |
+| :--- | :--- | :--- | :--- |
+| **1080p 全帧无锁帧翻页 (`pace_vblank=N`)** | `120.04 FPS` (`970 MB/s`) | **`312.57 FPS`** (`2,472.5 MiB/s`) | **`2.60×`**（非临时 `STNP` 成对直写） |
+| **多区域稀疏交互 (顶栏+鼠标+终端+Dock)** | `244.92 FPS` / `4,538.4 KiB` | **`2,463.50 FPS`** / **`99.4 KiB`** | **`10.1×` 提速**，省 **`98.77%`** 写带宽 |
+| **无脏区提交自动差分 (1080p 1% UI 变化)** | `8,100.0 KiB/帧` (全量盲写) | **`38.8 KiB/帧`** (`134.96 FPS`) | 省 **`99.52%`** MMZ 带宽，护航 NPU |
+| **独立硬件光标平面 (`64×64` 60Hz 移动)** | 触发 `llvmpipe` 全屏 GL 重绘 | **`6,588.4 FPS`** (`151.8 µs/次`) | **0 次 OpenGL 合成**，仅 `16.0 KiB/次` |
+| **1080p 实机采集读取与 30fps 录屏开销** | `10.0 FPS` 读上限 / `15 FPS` 成片 | **`335.3 FPS` 读上限 / `29.99 FPS`** | **`33.7×` 提速**，录制仅占 **`1.43%` CPU** |
+| **双核 `SVP_NNN` NPU 16K EAGLE 并发桌面** | ✗ 需停桌面避免冲突 | **✓ `1,254.3 MiB` NPU 在线共存** | 剩余 `2,585.7 MiB` MMZ，**0 KB 泄漏** |
 
----
+## 看一眼就能用
 
-## 六、快速上手
+- **NPU 带宽保护默认开启**：`auto_diff=Y` 与 `multi_clip=Y` 自动跳过未变化 64B Cacheline，无需上层合成器显式传递脏区。
+- **鼠标移动零 OpenGL 开销**：Hyprland 启用 `no_hardware_cursors = 0` 绑定独立 `DRM_PLANE_TYPE_CURSOR`，光标滑行不唤醒 `llvmpipe`。
+- **保持 `enable_render_node=0`**：主线 DRM 禁止在 `renderD128` 上调用 `CREATE_DUMB`，仅暴露 `/dev/dri/card0` 可让 Mesa `kms_swrast` 一次点亮。
+- **无损录屏走 `/dev/hi3403_tap`**：未打开时 **0 内存 / 0 CPU**；录制用 `tools/hi3403_tap_rec` 先写 `/dev/shm` 再离线编码，避免实时 `x264` 抢占算力。
+- **随时无损切回原厂桌面**：执行 `sudo make unload` 即可安全卸载树外模块栈并恢复宿主 `lightdm` XFCE4 桌面。
 
-### 1. 前置条件
-* 硬件：Orange Pi Ai Fly (`Hi3403` / `SS928V100`, 内核 `6.6.86-hi3403`)
-* 建议已启用 [`aifly-desktop-vo`](https://github.com/GitBubble/aifly-desktop-vo) 服务维持底层 VO DHD0 / HDMI 1080P60 时序
-* 已安装板端配套内核头文件包 `linux-headers-current-hi3403` 及 `libdrm-dev`、`seatd`
-
-### 2. 编译（或直接使用 Release 预编译 `.ko` 包）并验证 DRM/KMS
+## 快速开始
 
 ```bash
-git clone https://github.com/GitBubble/aifly-drm-omarchy.git
-cd aifly-drm-omarchy
+# 1. 编译树外 Linux 6.6.86 DRM 模块栈与工具，热切入 KMS 并校验 Aquamarine 能力
+git clone https://github.com/GitBubble/aifly-drm-omarchy.git && cd aifly-drm-omarchy
+make -j$(nproc) && sudo make check && sudo make bench
 
-# 自动拉取 Linux 6.6.86 DRM 核心源码并编译 5 个 .ko 模块与校验工具
-make -j$(nproc)
-
-# 热切入 DRM/KMS 并运行 Aquamarine/wlroots 能力审计
-sudo make check
-```
-
-运行时可通过 sysfs 动态调整锁帧策略或读取内核扫描输出计数：
-
-```bash
-# 关闭 60Hz VBlank 锁帧以跑无上限基准测试 (如 kmscube / modetest -v)
-echo N | sudo tee /sys/module/hi3403_drm/parameters/pace_vblank
-
-# 查看累计送显帧数与实际脏区搬运字节数
-cat /sys/module/hi3403_drm/parameters/frames_blitted
-cat /sys/module/hi3403_drm/parameters/bytes_blitted
-```
-
-### 3. 一键部署并启动官方 Omarchy (`aarch64`) + Hyprland 桌面
-
-```bash
-# 在 /opt/omarchy_rootfs 构建独立 Arch aarch64 + 官方 Omarchy 4.6 环境（零宿主污染）
+# 2. 构建独立 /opt/omarchy_rootfs (Arch aarch64 + Omarchy 4.6.2)，预热双核 NPU Agent 并点亮 HDMI 桌面
 sudo make omarchy-rootfs
-
-# 在本地 HDMI (1920x1080@60Hz) 启动完整 Omarchy + Hyprland 桌面
+sudo python3 scripts/host_npu_agent_bridge.py &
 sudo make start-omarchy
-
-# 退出后随时一键无损切回原厂 Ubuntu lightdm XFCE4 桌面
-sudo make unload
 ```
+
+## 项目全景
+
+```text
+  Omarchy 4.6.2 (QuickShell 2D Software + Top-Bar Agents + Dock) ──┬──→ Hyprland 0.57.2 (Aquamarine)
+  org.omarchy.agent ◀── UNIX Socket ── host_npu_agent_bridge.py    │     │ 0-GL Cursor + Primary Plane
+                                              │                    │     ▼
+  /dev/svp_npu (海思双核 SVP_NNN · AIfly-1B 16K EAGLE · 1.25 GiB)  └──→ /dev/dri/card0 (hi3403_drm v2.2)
+                                              │                          │ 16-Clip + 64B AutoDiff + STNP
+                                              ▼                          ▼
+                                    共享 3,840 MiB MMZ ◀────── gfbg0 (0x15005d000/0x150846000) ──→ HDMI 1080p60
+```
+
+- [`kernel/hi3403_drm.c`](kernel/hi3403_drm.c) — Hi3403 GFBG/VO Atomic DRM/KMS v2.2 核心驱动（`STNP` + `Auto-Diff` + `16-Clip` + `Cursor` + `Tap`）
+- [`scripts/start_omarchy_desktop.sh`](scripts/start_omarchy_desktop.sh) — 带 `--make-rslave` 机械隔离断言的 Omarchy + Hyprland 启动入口
+- [`scripts/host_npu_agent_bridge.py`](scripts/host_npu_agent_bridge.py) — 板端双核 `SVP_NNN` NPU (`OrangePi-AIfly-1B`) 预热与 PTY 桥接服务
+- [`tools/bench_drm_multiclip.c`](tools/bench_drm_multiclip.c) — 拆分全帧、稀疏脏区、自动差分、硬件光标与采集带宽的实板基准套件
+- [`tools/hi3403_tap_rec.c`](tools/hi3403_tap_rec.c) — 基于 `/dev/hi3403_tap` 的 `< 1.5%` CPU 内存 XOR 脏跨度无损录屏器
+- [`tools/uinput_ctl.c`](tools/uinput_ctl.c) — 内核 `/dev/uinput` 贝塞尔轨迹虚拟鼠标与键盘自动化控制器
+
+## 文档与扩展
+
+- [完整架构设计、内核 ABI 证明与实板拆分基准报告](docs/architecture-and-benchmarks.md)
+- [实板 `bench_drm_multiclip` 原始测试输出](reports/hi3403_drm_v2_bench.txt)
+- [前置纯内核 VO/HDMI 1080p60 保活底座 (`GitBubble/aifly-desktop-vo`)](https://github.com/GitBubble/aifly-desktop-vo)
+- [预编译 `6.6.86-hi3403` `.ko` 模块包与 1080p@30fps 实机演示视频下载](https://github.com/GitBubble/aifly-drm-omarchy/releases)
+
+<br>
 
 ---
 
-## 七、许可证
+<p align="center">
+  <a href="docs/architecture-and-benchmarks.md">架构与基准报告</a> · <a href="reports/hi3403_drm_v2_bench.txt">实测日志</a> · <a href="https://github.com/GitBubble/aifly-drm-omarchy/releases">Releases</a> · <a href="https://github.com/GitBubble/aifly-desktop-vo">aifly-desktop-vo</a>
+</p>
 
-* `kernel/` 与 `Kbuild`：**GPL-2.0-only**
-* `scripts/`、`tools/` 与文档：**MIT License**
+<p align="center">
+  <sub>GPL-2.0-only (kernel/, Kbuild) · MIT License (tools/, scripts/, docs/) · Empirically verified on HiSilicon Hi3403 (SS928V100)</sub>
+</p>

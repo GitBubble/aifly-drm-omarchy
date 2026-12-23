@@ -2,6 +2,7 @@
 set -euo pipefail
 
 ROOT="${OMARCHY_ROOTFS:-/opt/omarchy_rootfs}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ALARM_URL="${ALARM_URL:-https://mirrors.tuna.tsinghua.edu.cn/archlinuxarm/os/ArchLinuxARM-aarch64-latest.tar.gz}"
 
 mkdir -p "$ROOT"
@@ -123,19 +124,49 @@ hl.monitor({ output = "HDMI-A-1", mode = "1920x1080@60", position = "0x0", scale
 hl.env("GDK_SCALE", "1")
 LUA
 
+cat << 'LUA' > /home/omarchy/.config/hypr/input.lua
+hl.config({
+  input = {
+    sensitivity = 0.0,
+    accel_profile = "flat",
+  },
+})
+LUA
+
 cat << 'LUA' > /home/omarchy/.config/hypr/looknfeel.lua
 hl.env("AQ_DRM_DEVICES", "/dev/dri/card0")
+hl.env("LP_NUM_THREADS", "4")
+hl.env("NO_AT_BRIDGE", "1")
+hl.env("OMARCHY_SESSION_ID", "hi3403-fast")
+hl.env("PATH", "/usr/local/bin:/usr/share/omarchy/bin:/usr/bin")
 
 hl.config({
   xwayland = {
     enabled = false,
   },
+  animations = {
+    enabled = false,
+  },
   cursor = {
-    no_hardware_cursors = true,
+    -- Enable hardware DRM_PLANE_TYPE_CURSOR fast-path in hi3403_drm v2.2
+    -- so 60Hz mouse movement triggers ZERO llvmpipe OpenGL render passes!
+    no_hardware_cursors = 0,
+    use_cpu_buffer = 1,
     sync_gsettings_theme = false,
+    hide_on_key_press = false,
+    hide_at_startup = false,
+    inactive_timeout = 0,
+  },
+  render = {
+    cm_enabled = false,
+    cm_auto_hdr = 0,
+  },
+  debug = {
+    damage_tracking = 2,
   },
   decoration = {
-    rounding = 8,
+    rounding = 0,
+    dim_inactive = false,
     blur = {
       enabled = false,
     },
@@ -146,11 +177,31 @@ hl.config({
   misc = {
     startup_hold_layer = "",
     disable_hyprland_logo = true,
+    animate_manual_resizes = false,
+    animate_mouse_windowdragging = false,
   },
+})
+
+o.window("^(org\\.omarchy\\.btop|org\\.omarchy\\.terminal)$", {
+  tag = "-floating-window",
+  tile = true,
+})
+
+hl.window_rule({
+  match = { class = ".*" },
+  opacity = "1.0 override 1.0 override",
 })
 LUA
 
-chown omarchy:omarchy /home/omarchy/.config/hypr/monitors.lua /home/omarchy/.config/hypr/looknfeel.lua
+echo "foot.desktop" > /etc/xdg/xdg-terminals.list
+echo "foot.desktop" > /home/omarchy/.config/xdg-terminals.list
+sed -i 's/^font=.*/font=JetBrainsMono Nerd Font:size=9.5,Maple Mono NF CN:size=9.5/' /home/omarchy/.config/foot/foot.ini 2>/dev/null || true
+
+chown -R omarchy:omarchy /home/omarchy/.config
 CHROOT_EOF
 
-echo "[bootstrap] Omarchy aarch64 rootfs ready at $ROOT"
+if [[ -d "$SCRIPT_DIR/chroot-bin" ]]; then
+    install -m 0755 "$SCRIPT_DIR/chroot-bin/"* "$ROOT/usr/local/bin/"
+fi
+
+echo "[bootstrap] Omarchy aarch64 Agent OS rootfs ready at $ROOT"

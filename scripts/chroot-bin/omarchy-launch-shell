@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Fast Hi3403 QuickShell launcher wrapper:
+# Skips the redundant second startup-cover QuickShell EGL process and supports
+# optional QT_QUICK_BACKEND override via OMARCHY_QS_BACKEND without touching
+# Hyprland's own compositor environment.
+set -euo pipefail
+
+mkdir -p "$HOME/.local/state/omarchy"
+printf '%s' "${OMARCHY_SESSION_ID:-${HYPRLAND_INSTANCE_SIGNATURE:-hi3403-fast}}" > "$HOME/.local/state/omarchy/background-intro.session-id"
+
+if [[ -n "${OMARCHY_QS_BACKEND:-}" ]]; then
+  export QT_QUICK_BACKEND="$OMARCHY_QS_BACKEND"
+fi
+
+exec /usr/bin/omarchy-launch-shell "$@"

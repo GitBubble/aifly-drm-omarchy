@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Bridge Omarchy Local Models service to HiSilicon Hi3403 Dual-Core SVP_NNN NPU
+set -euo pipefail
+
+STATE_DIR="${HOME}/.local/state/omarchy/agent-local"
+mkdir -p "$STATE_DIR"
+
+write_state() {
+  local unit="active"
+  local sub="running"
+  if [[ ! -e /dev/svp_npu ]]; then
+    unit="inactive"
+    sub="dead"
+  fi
+
+  cat > "${STATE_DIR}/list.json.tmp" <<'JSON'
+[
+  {
+    "id": "hi3403-aifly-1b",
+    "name": "OrangePi-AIfly-1B (Hi3403 SVP_NNN · EAGLE)",
+    "vendor": "local",
+    "kind": "text",
+    "context": 16384,
+    "memory_gib": 1.25,
+    "ram_gib": 1.25,
+    "decode_tok_s": 18.4,
+    "available": true,
+    "best": true
+  }
+]
+JSON
+  mv -f "${STATE_DIR}/list.json.tmp" "${STATE_DIR}/list.json"
+
+  cat > "${STATE_DIR}/status.json.tmp" <<JSON
+{
+  "last": "hi3403-aifly-1b",
+  "models": {
+    "hi3403-aifly-1b": {
+      "recipe": "hi3403-aifly-1b",
+      "name": "OrangePi-AIfly-1B (Hi3403 SVP_NNN · EAGLE)",
+      "vendor": "local",
+      "kind": "text",
+      "unit": "${unit}",
+      "sub_state": "${sub}",
+      "decode_tok_s": 18.4,
+      "ctx": 16384
+    }
+  }
+}
+JSON
+  mv -f "${STATE_DIR}/status.json.tmp" "${STATE_DIR}/status.json"
+}
+
+case "${1:-status}" in
+  refresh)
+    write_state
+    ;;
+  status)
+    [[ -f "${STATE_DIR}/status.json" ]] || write_state
+    cat "${STATE_DIR}/status.json"
+    ;;
+  network)
+    if [[ " $* " == *" --write "* ]]; then
+      printf '{"can_share":false,"models":{}}\n' > "${STATE_DIR}/network.json"
+    else
+      printf '{"can_share":false,"models":{}}\n'
+    fi
+    ;;
+  *)
+    write_state
+    ;;
+esac

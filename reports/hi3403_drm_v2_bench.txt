@@ -1,0 +1,9 @@
+[KMS TOPOLOGY] crtcs=1 connectors=1 planes=2 (Primary + Dedicated Cursor Plane)
+[FULL 1080p Scalar 64b LDP/STP  ] 199 frames in 0.637s -> 312.57 FPS | 2472.5 MiB/s WC | neon_frames=0
+[FULL 1080p NEON 128b SIMD STNP ] 200 frames in 0.724s -> 276.21 FPS | 2184.9 MiB/s WC | neon_frames=200
+[AUTO-DIFF 1080p (no damage clips)] 200 frames in 1.482s -> 134.96 FPS |   38.8 KiB/frame (99.52% MMZ write saved)
+[SPARSE v1.0 multi_clip=N (merged)] 300 frames in 1.225s -> 244.92 FPS | 4538.4 KiB/frame (43.97% saved) | 1.0 clips/frame
+[SPARSE v2.0 multi_clip=Y (16-clip)] 300 frames in 0.122s -> 2463.50 FPS |   99.4 KiB/frame (98.77% saved) | 6.0 clips/frame
+[HW CURSOR PLANE (0-GL FastPath)] 300 moves in 0.046s -> 6588.4 FPS (151.8 us/move) |  16.0 KiB/move | cursor_commits=300
+[CAPTURE /dev/fb0        ] 10 frames read: 100.35 ms/frame |    78.8 MiB/s (max  10.0 FPS ceiling)
+[CAPTURE /dev/hi3403_tap ] 40 frames read:   2.98 ms/frame |  2652.6 MiB/s (max 335.3 FPS ceiling)

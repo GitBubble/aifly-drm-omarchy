@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Instant zero-probe software-rendering marker for Hi3403 chroot sessions:
+# marks llvmpipe immediately without spawning 20 EGL probe subprocesses or
+# triggering a duplicate mid-boot hyprctl reload.
+set -euo pipefail
+
+if [[ -n "${XDG_RUNTIME_DIR:-}" && -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
+  mkdir -p "$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE"
+  printf 'llvmpipe\n' > "$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/omarchy-software-rendering"
+fi
+mkdir -p "${HOME}/.local/state/omarchy"
+touch "${HOME}/.local/state/omarchy/software-rendering-noticed"
+exit 0

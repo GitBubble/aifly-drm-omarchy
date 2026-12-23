@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Lightweight xdg-terminal-exec shim pointing directly to foot on Wayland.
+set -euo pipefail
+
+args=()
+cmd=()
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --dir=*)
+      args+=("--working-directory=${1#--dir=}")
+      shift
+      ;;
+    --app-id=*)
+      args+=("--app-id=${1#--app-id=}")
+      shift
+      ;;
+    --title=*)
+      args+=("--title=${1#--title=}")
+      shift
+      ;;
+    -e|--)
+      shift
+      cmd=("$@")
+      break
+      ;;
+    *)
+      cmd=("$@")
+      break
+      ;;
+  esac
+done
+
+if (( ${#cmd[@]} > 0 )); then
+  exec foot "${args[@]}" -e "${cmd[@]}"
+else
+  exec foot "${args[@]}"
+fi

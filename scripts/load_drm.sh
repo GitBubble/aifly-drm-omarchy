@@ -18,4 +18,8 @@ for mod in drm_panel_orientation_quirks drm drm_kms_helper drm_shmem_helper hi34
     fi
 done
 
+udevadm settle --timeout=3 2>/dev/null || true
+chgrp video /dev/dri/card0
+chmod 660 /dev/dri/card0
+[[ -e /dev/hi3403_tap ]] && chmod 444 /dev/hi3403_tap || true
 ls -la /dev/dri/card0

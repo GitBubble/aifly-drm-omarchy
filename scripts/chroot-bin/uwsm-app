@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Fast direct launcher shim for uwsm-app in chroot/container sessions without
+# systemd --user: strips all uwsm flags (including -p KEY=VAL) and execs target.
+set -euo pipefail
+
+if [[ "${1:-}" == "ping" ]]; then
+  echo "pong"
+  exit 0
+fi
+if [[ "${1:-}" == "stop" ]]; then
+  exit 0
+fi
+
+# If "--" separator is present anywhere, everything after "--" is the exact command.
+has_sep=0
+for arg in "$@"; do
+  if [[ "$arg" == "--" ]]; then
+    has_sep=1
+    break
+  fi
+done
+
+if (( has_sep )); then
+  while [[ $# -gt 0 ]]; do
+    if [[ "$1" == "--" ]]; then
+      shift
+      break
+    fi
+    shift
+  done
+else
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -t|-a|-u|-d|-S|-p)
+        shift 2 2>/dev/null || shift
+        ;;
+      -*)
+        shift
+        ;;
+      *)
+        break
+        ;;
+    esac
+  done
+fi
+
+[[ $# -gt 0 ]] || exit 0
+exec "$@"

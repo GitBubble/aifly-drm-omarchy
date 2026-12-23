@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Skip full-screen 1080p software-decoded boot intro video on CPU-rendered SoCs
+# so QuickShell reveals the still wallpaper, top bar, and dock immediately at 0% idle CPU.
+mkdir -p "${HOME}/.local/state/omarchy"
+printf '%s' "${OMARCHY_SESSION_ID:-${HYPRLAND_INSTANCE_SIGNATURE:-hi3403-fast}}" > "${HOME}/.local/state/omarchy/background-intro.session-id"
+exit 0

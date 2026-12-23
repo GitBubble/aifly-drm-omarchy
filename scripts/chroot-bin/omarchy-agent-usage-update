@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Fast on-board Agent OS collector wrapper: refreshes only local Hi3403 NPU & Antigravity
+# records instead of spawning 24 cloud provider Python processes on 4x Cortex-A55.
+set -euo pipefail
+USAGE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/usage"
+mkdir -p "$USAGE_DIR"
+/usr/local/bin/omarchy-models refresh >/dev/null 2>&1 || true
+/usr/bin/omarchy-agent-usage-agy "$@" > "$USAGE_DIR/agy.json.tmp" 2>/dev/null && mv -f "$USAGE_DIR/agy.json.tmp" "$USAGE_DIR/agy.json" || true
+/usr/bin/omarchy-agent-usage-local "$@" > "$USAGE_DIR/local.json.tmp" 2>/dev/null && mv -f "$USAGE_DIR/local.json.tmp" "$USAGE_DIR/local.json" || true
