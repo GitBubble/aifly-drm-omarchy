@@ -1,0 +1,70 @@
+================================================================================
+Hi3403 (SS928V100) DRM v2.3 + Hardware TDE (ot_tde) + Omarchy 4.6.2
+Cold Startup & Input Method Empirical Benchmark Report
+================================================================================
+Date:       2026-12-24
+Hardware:   Orange Pi Ai Fly (HiSilicon Hi3403 / SS928V100, 4x Cortex-A55 r2p0,
+            4 GiB RAM + 3,840 MiB shared MMZ, Dual-Core SVP_NNN NPU)
+Display:    Physical HDMI-A-1 1920x1080@60.00Hz (GFBG0 ARGB8888 double-buffered
+            at 0x15005d000 / 0x150846000, stride=7680)
+Software:   Linux 6.6.86-hi3403 + hi3403_drm v2.3 + ot_tde (/dev/ot_tde),
+            Omarchy 4.6.2, Hyprland 0.57.2, QuickShell 0.3.2 (QT_QUICK_BACKEND=software),
+            fcitx5 5.1.24 + fcitx5-chinese-addons 5.1.16 (Pinyin)
+Method:     All timings are MEASURED on live hardware from completely unloaded
+            out-of-tree DRM kernel modules (5 .ko rmmod + both GFBG0 buffers
+            zero-blanked via mmap) using a zero-perturbation 40Hz (16-byte
+            interior + 40 KiB strip) pixel stopwatch.
+
+--------------------------------------------------------------------------------
+1. Hardware TDE (/dev/ot_tde) Wallpaper Acceleration (tools/hi3403_tde_wallpaper)
+--------------------------------------------------------------------------------
+Source asset: 0-liftoff.webp (5120x2880 5K WebP, 59.0 MiB uncompressed RGBA)
+Target asset: tde-wallpaper-1080p.bmp (1920x1080 32-bit top-down BMP, 8.0 MiB)
+
+[COLD: 5K WebP decode -> 2-tile TDE HW resize -> dual GFBG0 DMA -> BMP cache]
+  wall=3436.68 ms (one-time per wallpaper change; CPU WebP decode + disk write)
+  TDE 5K->1080p HW resize (2x 2560x2880 -> 960x1080 tiles): 31.87 ms (measured)
+  TDE GFBG0 2-buf DMA scanout (16.2 MiB):                   5.49 ms (2.81 GiB/s, measured)
+
+[WARM: cached 1080p BMP -> dual GFBG0 TDE DMA scanout (normal boot path)]
+  Run #1: wall=20.39 ms | TDE GFBG0 2-buf DMA: 5.49 ms (2.82 GiB/s, measured)
+  Run #2: wall=20.98 ms | TDE GFBG0 2-buf DMA: 5.51 ms (2.81 GiB/s, measured)
+
+MMZ after TDE + DRM load:
+  total size=3932160KB(3840MB), used=53096KB(51MB+872KB), remain=3879064KB -> 0 KB leak.
+
+--------------------------------------------------------------------------------
+2. End-to-End 6-Stage Cold Startup Comparison (Baseline v2.2 vs Optimized v2.3)
+--------------------------------------------------------------------------------
+Stage                                       Baseline    v2.3 Pass 1  v2.3 Pass 2   Speedup
+------------------------------------------------------------------------------------------
+T1: 5 .ko cold insmod -> /dev/dri/card0       0.47s         0.15s        0.15s      3.13x
+T2: 1080p Wallpaper visible on HDMI          13.66s         0.21s        0.21s     65.05x
+T3: Hyprland 0.57.2 IPC socket ready          3.96s         3.39s        3.42s      1.17x
+T4: First KMS atomic scanout handoff          4.23s         9.37s*       9.30s*     (splash held)
+T5: QuickShell Bottom Dock pixel-rendered    14.50s        12.37s       13.28s      1.17x
+T6: FULL Top Bar + Dock + Wallpaper READY    25.31s        12.39s       13.29s      2.04x (-12.92s)
+Black flashes after T2 (@40Hz sampling)    13.66s black     0 / 387      0 / 404    0 flashes
+
+* Note on T4: Under hi3403_drm v2.3 preserve_splash=Y, initial blank/black
+  compositor commits (at ~4.0s) are intentionally dropped while the TDE-blitted
+  1080p wallpaper remains live on GFBG0 until >=3 of 4 interior pixels are lit
+  by Background.qml (15-frame lit streak before disarming), guaranteeing 0 black
+  flashes across the entire startup sequence.
+
+--------------------------------------------------------------------------------
+3. Functional Verification (Input Method, Lazy Popups, Compositor Health)
+--------------------------------------------------------------------------------
+- DRM/KMS caps (tools/verify_caps):
+    dev[0] bustype=2 primary=/dev/dri/card0 render=none
+    CAPS: dumb=1 prime=0x3(import=1,export=1) crtc_vblank=1 monotonic=1 modifiers=1 universal_rc=0 atomic_rc=0
+- Hyprland config check:
+    hyprctl configerrors == '' (rc=0)
+- Input Method (fcitx5 + Chinese Pinyin):
+    fcitx5 daemon active (fcitx5-remote --check rc=0)
+    omarchy-input-method status -> {"installed_method": "pinyin", "layout": "us"}
+    omarchy-input-method cycle  -> rc=0 (live Super+I / QuickShell InputMethodState)
+- On-Demand Lazy Popup (omarchy.agents 4,083-line Panel.qml):
+    omarchy-shell omarchy.agents toggle IPC reply: 125.3 ms (rc=0)
+    Native Agents Control Center ("304.0M TOKENS THIS WEEK") painted on demand
+    in 6.96s (removed completely from boot critical path).

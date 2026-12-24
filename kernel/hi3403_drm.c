@@ -77,7 +77,7 @@
 #define DRIVER_DESC		"Hi3403 (SS928V100) GFBG/VO Atomic DRM/KMS Bridge"
 #define DRIVER_DATE		"20261224"
 #define DRIVER_MAJOR		2
-#define DRIVER_MINOR		2
+#define DRIVER_MINOR		3
 
 #define HI3403_MAX_DAMAGE_CLIPS	16
 #define HI3403_MAX_CURSOR_SIZE	128
@@ -125,6 +125,10 @@ MODULE_PARM_DESC(immediate_flip, "Complete pageflip immediately after VO shadow 
 static bool force_opaque = true;
 module_param(force_opaque, bool, 0644);
 MODULE_PARM_DESC(force_opaque, "Force alpha=0xFF on primary plane scanout for GFBG ARGB8888 layer");
+
+static bool preserve_splash = true;
+module_param(preserve_splash, bool, 0644);
+MODULE_PARM_DESC(preserve_splash, "Preserve TDE-blitted GFBG0 boot wallpaper across initial all-black compositor startup frames");
 
 static bool enable_render_node = false;
 module_param(enable_render_node, bool, 0444);
@@ -826,6 +830,16 @@ static int hi3403_tap_open(struct inode *inode, struct file *filp)
 			hdr->timestamp_ns = ktime_get_ns();
 			smp_wmb();
 			WRITE_ONCE(hdr->frame_seq, hdr->frame_seq + 1);
+		} else if (hdev->vram_vaddr) {
+			struct hi3403_tap_header *hdr = (struct hi3403_tap_header *)hdev->tap_mem;
+			u8 *tap_px = (u8 *)hdev->tap_mem + PAGE_SIZE;
+
+			memcpy(tap_px, hdev->vram_vaddr, hdev->frame_bytes);
+			hdev->tap_seeded = true;
+			hdev->tap_cursor_valid = false;
+			hdr->timestamp_ns = ktime_get_ns();
+			smp_wmb();
+			WRITE_ONCE(hdr->frame_seq, hdr->frame_seq + 1);
 		} else {
 			hdev->tap_seeded = false;
 			hdev->tap_cursor_valid = false;
@@ -1252,6 +1266,40 @@ static void hi3403_flush_scanout_locked(struct hi3403_drm_device *hdev)
 
 	if (!cur_cnt)
 		return;
+
+	/*
+	 * Seamless TDE hardware-wallpaper boot handoff: while the compositor has
+	 * not yet settled its wallpaper layer (initial blank frames or transient
+	 * layer-swap blank frame during QuickShell boot), drop all-black interior
+	 * frames so the TDE-DMA-blitted 1080p wallpaper stays glitch-free on GFBG0.
+	 * Once 15 consecutive lit interior frames have scanned out, disarm
+	 * preserve_splash permanently for zero steady-state overhead.
+	 */
+	if (unlikely(READ_ONCE(preserve_splash) && hdev->direct_src_vaddr)) {
+		static const u32 sample_pts[4][2] = {
+			{ 480, 300 }, { 1440, 300 }, { 480, 750 }, { 1440, 750 }
+		};
+		static u32 splash_lit_streak;
+		int lit = 0, sp;
+
+		for (sp = 0; sp < 4; sp++) {
+			u32 xx = min_t(u32, sample_pts[sp][0], hdev->width - 1);
+			u32 yy = min_t(u32, sample_pts[sp][1], hdev->height - 1);
+			const u32 *row = (const u32 *)(hdev->direct_src_vaddr +
+						       yy * hdev->direct_src_pitch);
+			if ((row[xx] & 0x00FFFFFFU) != 0)
+				lit++;
+		}
+		if (lit < 3) {
+			splash_lit_streak = 0;
+			hdev->pending_cnt = 0;
+			return;
+		}
+		if (++splash_lit_streak >= 15) {
+			splash_lit_streak = 0;
+			WRITE_ONCE(preserve_splash, false);
+		}
+	}
 
 	/*
 	 * For cursor-only commits (direct_src_vaddr == NULL), reuse the front

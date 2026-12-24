@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Memoized fast-path wrapper for omarchy-bar-text-color: caches ImageMagick
-# wallpaper luminance sampling so startup/bar updates take <1ms instead of 92% CPU.
+# wallpaper luminance sampling keyed on wallpaper + bar edge + theme text color
+# (ignoring dynamic --spans jitter during widget startup) so every call takes <1ms.
 set -euo pipefail
 
 CACHE_DIR="${HOME}/.cache/omarchy/bar-color"
 mkdir -p "$CACHE_DIR"
 BG_LINK="$(readlink -f "${HOME}/.local/state/omarchy/current/background" 2>/dev/null || echo none)"
-KEY="$(printf '%s|%s' "$BG_LINK" "$*" | md5sum | awk '{print $1}')"
+POS="${1:-top}"
+TEXT_COLOR="${3:-default}"
+KEY="$(printf '%s|%s|%s' "$BG_LINK" "$POS" "$TEXT_COLOR" | md5sum | awk '{print $1}')"
 CACHE_FILE="${CACHE_DIR}/${KEY}"
 
 if [[ -s "$CACHE_FILE" ]]; then
@@ -15,4 +18,7 @@ if [[ -s "$CACHE_FILE" ]]; then
 fi
 
 OUT="$(/usr/bin/omarchy-bar-text-color "$@")"
-printf '%s\n' "$OUT" | tee "$CACHE_FILE"
+if [[ -n "$OUT" ]]; then
+  printf '%s\n' "$OUT" > "${CACHE_FILE}.tmp" && mv -f "${CACHE_FILE}.tmp" "$CACHE_FILE"
+fi
+printf '%s\n' "$OUT"

@@ -1,6 +1,6 @@
-# Hi3403 (SS928V100) Out-of-Tree Atomic DRM/KMS v2.2 & Omarchy Agent OS Engineering Reference
+# Hi3403 (SS928V100) Out-of-Tree Atomic DRM/KMS v2.3 & Omarchy Agent OS Engineering Reference
 
-本文档收录 `aifly-drm-omarchy` v2.2 的完整内核 ABI 审计、Cortex-A55 微架构级渲染与脏区算法、QuickShell / Hyprland 合成器极限调优、排坑记录以及实板拆分基准数据。
+本文档收录 `aifly-drm-omarchy` v2.3 的完整内核 ABI 审计、Cortex-A55 微架构级渲染与脏区算法、海思 `ot_tde` 硬件 2D 引擎壁纸加速与零黑屏无缝交接、QuickShell 关键路径冷启动压缩、`fcitx5` 中文拼音输入法集成以及实板拆分基准数据。
 
 ---
 
@@ -93,4 +93,35 @@
 2. **Omarchy 顶栏 `Agents` 控制面板集成 (`scripts/chroot-bin/omarchy-models`)**：
    向 `~/.local/state/omarchy/agent-local/` 注册板端本地 NPU 模型 `OrangePi-AIfly-1B (Hi3403 SVP_NNN · EAGLE)`（`16K context`、`~18 tok/s`、`1.25 GiB MMZ`），与云端 `Antigravity / Gemini` Token 统计同屏展示。
 3. **底栏 QuickShell Dock 原生交互**：
-   用户通过物理鼠标或 `/dev/uinput` 点击底栏 `Activity Monitor`（`Hi3403-Silicon-HUD`）与 `Agent`（`org.omarchy.agent`），两窗口自动 50/50 左右平铺：左侧实时监控 `hi3403_drm v2.2` 脏区带宽节省率与 VO 翻转地址，右侧由双核 NPU 实时执行板级温度/MMZ 巡检与 `<svp_acl.h>` 纯 C 代码生成。
+   用户通过物理鼠标或 `/dev/uinput` 点击底栏 `Activity Monitor`（`Hi3403-Silicon-HUD`）与 `Agent`（`org.omarchy.agent`），两窗口自动 50/50 左右平铺：左侧实时监控 `hi3403_drm v2.3` 脏区带宽节省率与 VO 翻转地址，右侧由双核 NPU 实时执行板级温度/MMZ 巡检与 `<svp_acl.h>` 纯 C 代码生成。
+
+---
+
+## 六、v2.3 海思 `ot_tde` 硬件壁纸加速、冷启动压缩与 `fcitx5` 输入法
+
+### 1. 硬件 TDE 2D 引擎 5K→1080p 缩放与 2.82 GiB/s 瞬时直出 (`tools/hi3403_tde_wallpaper.c`)
+- **瓶颈根因**：Omarchy 默认 Tokyo Night 壁纸 `0-liftoff.webp` 为 `5120×2880`（5K，未压缩 `59.0 MiB`），原版 QuickShell 启动需先起 `bash + magick identify` 再 CPU 软解缩放，壁纸直到开机 **`13.66s`** 才首次上屏。
+- **硬件 TDE 解决方案**：直接对接海思 `/dev/ot_tde`（`libss_tde.a` + `libss_mpi.a`），规避 TDE 单次 `4096 px` 源宽硬限制——在单个 TDE Job 内分左右两块（`2560×2880 → 960×1080 × 2`）完成 100% 无缝硬件缩放（**实测 `31.87 ms`**），再用 `ss_tde_quick_copy()` 将 `1080p ARGB8888` 同步 DMA 搬运至 `gfbg0` 物理双缓冲（`0x15005d000` / `0x150846000`，`16.2 MiB` 仅 **`5.49–5.51 ms`，实测 `2.81–2.82 GiB/s`，0% CPU，0 KB MMZ 泄漏**），同时导出无压缩顶向下 `tde-wallpaper-1080p.bmp` 缓存与 `<1 ms` `magick` 头解析器。热缓存下整进程耗时仅 **`20.39 ms`**。
+- **无缝零黑屏交接 (`preserve_splash=Y`)**：`hi3403_drm.ko` v2.3 在合成器启动初期持续检测屏幕内部 4 点（`(480,300), (1440,300), (480,750), (1440,750)`，避开顶栏/Dock/光标），在 `Background.qml` 尚未连续稳定输出 15 帧非黑画面前拦截所有全黑帧，实测 **0 次黑屏闪烁**（连续两轮 40Hz 共 791 次物理显存采样）。
+
+### 2. QuickShell 关键路径调度与按需延迟编译（整桌面 `25.31s → 12.39s`）
+- **根因剖析**：通过解码 `quickshell log --log-times` 确认，原版 `shell.qml` 在单线程 QML 编译器队列中把不可见 `keepLoaded` 弹窗（`menu` 1962L / `image-picker` 1104L / `clipboard` 872L）与 `omarchy.agents` 巨型组件（`Panel.qml` 4083L + `Main.qml` 1005L = 5088L）全部排在顶栏之前，导致整条顶栏阻塞超过 10 秒。
+- **结构化根治**（脚本位于 [`scripts/omarchy-fastboot/`](../scripts/omarchy-fastboot/)）：
+  1. 仿照 Omarchy 原生 `clock/BarWidget.qml` 模式，为 `omarchy.agents` 与 `omarchy.monitor` 提供 ~70 行轻量 `BarWidget.qml`（开机仅编译图标按钮，点击或 `omarchy-shell` IPC 时异步按需加载完整 `Panel.qml`，IPC 响应 `125.3 ms`），削减 **8,641 行** 开机关键路径 QML；
+  2. `shell.qml` 优先装载 `background` + `dock` + 全部 7 个轻量顶栏组件，非视觉服务（`notifications`）与隐藏弹窗延迟 `2.2s` 装载（若提前触发 `summon()` 则即时刷新）；
+  3. 裁剪板端无硬件对应插件（`idle`/`local-models`/`power`/`bluetooth`/`battery` 等 26 项），启用 `session-hi3403-fast.conf` 避免 chroot 无 systemd 时 `xdg-desktop-portal` 激活报错，修复 `omarchy-bar-text-color` 缓存键忽略 `--spans` 抖动，安装 `socat` + `python-gobject` 恢复 `<5 ms` UNIX Socket IPC 与实时输入法指示。
+
+### 3. `fcitx5` 中文拼音输入法完整保留与实板验证
+- 安装 `fcitx5 5.1.24` + `fcitx5-chinese-addons 5.1.16` + `fcitx5-gtk` + `fcitx5-qt` + `socat` + `python-gobject`，配置 `/etc/omarchy/input-method` (`INPUT_METHOD=pinyin`) 与 `keyboard-us` + `pinyin` 双方案，首帧后 `1.2s` 异步拉起 `fcitx5 -d --replace`。
+- 实板验证：`fcitx5-remote --check` 返回 `0`，`omarchy-input-method status` 返回 `{"installed_method": "pinyin", "layout": "us"}`，`omarchy-input-method cycle`（`SUPER + I`）与顶栏 `omarchy.keyboard-layout` 指示器全程可用。
+
+### 4. 6 阶段冷启动实板前后对比（全部为 40Hz 物理显存 `measured` 数据）
+
+| 冷启动阶段（模块全卸载 + `gfbg0` 清零起步） | 优化前基线 v2.2 (`measured`) | **优化后 v2.3 Pass 1 / Pass 2 (`measured`)** | 实测提速与收益 |
+| :--- | :--- | :--- | :--- |
+| **T1：5 模块冷 `insmod` → `/dev/dri/card0`** | `0.47s` | **`0.15s`** / `0.15s` | **`3.13×`**（去掉 3s `udevadm settle`） |
+| **T2：1080p 壁纸上屏物理 HDMI** | `13.66s` | **`0.21s`** / `0.21s` (`err=0.0`) | **`65.05×`**（硬件 `ot_tde` 2.82 GiB/s） |
+| **T3：`Hyprland 0.57.2` IPC 就绪** | `3.96s` | **`3.39s`** / `3.42s` | `-0.57s`（零 PAM `chroot` + 10ms `seatd`） |
+| **T5：QuickShell 底部 Dock 像素渲染就绪** | `14.50s` | **`12.37s`** / `13.28s` | `-2.13s`（延迟 `iconIndexScan`） |
+| **T6：完整顶栏 + Dock + 壁纸全交互就绪** | **`25.31s`** | **`12.39s`** / `13.29s` | **`2.04×` 提速（省 `12.92s`）** |
+| **壁纸上屏后黑屏闪烁次数（40Hz 连续采样）** | 全黑等待 `13.66s` | **`0` / 387 帧** 与 **`0` / 404 帧** | **100% 零黑屏无缝交接** |

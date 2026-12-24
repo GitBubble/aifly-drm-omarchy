@@ -77,6 +77,7 @@ pacman -Syu --noconfirm --needed \
   omarchy-hyprland-titlebars omarchy-nvim \
   hyprland aquamarine quickshell \
   qt6-base qt6-declarative qt6-svg qt6-wayland qt6-imageformats qtengine \
+  fcitx5 fcitx5-chinese-addons fcitx5-gtk fcitx5-qt socat python-gobject \
   foot btop fastfetch neovim lazygit tmux starship eza fzf ripgrep fd bat zoxide \
   maplemono-nf-cn-basic ttf-jetbrains-mono-nerd-basic woff2-font-awesome noto-fonts adwaita-cursors \
   grim slurp wl-clipboard imagemagick wf-recorder
@@ -85,6 +86,8 @@ sed -i 's/^#en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' /etc/locale.gen
 grep -q '^en_US.UTF-8 UTF-8' /etc/locale.gen || echo 'en_US.UTF-8 UTF-8' >> /etc/locale.gen
 locale-gen
 echo 'LANG=en_US.UTF-8' > /etc/locale.conf
+dbus-uuidgen --ensure=/etc/machine-id
+mkdir -p /var/lib/dbus && ln -snf /etc/machine-id /var/lib/dbus/machine-id
 
 # Align host Ubuntu/Debian video group GID=44 for /run/seatd.sock & /dev/dri/card0
 getent group 44 >/dev/null || groupadd -g 44 hostvideo
@@ -133,10 +136,18 @@ hl.config({
 })
 LUA
 
+cat << 'LUA' > /home/omarchy/.config/hypr/autostart.lua
+hl.on("hyprland.start", function()
+  hl.exec_cmd("sleep 1.2 && fcitx5 -d --replace >/dev/null 2>&1")
+end)
+LUA
+
 cat << 'LUA' > /home/omarchy/.config/hypr/looknfeel.lua
 hl.env("AQ_DRM_DEVICES", "/dev/dri/card0")
 hl.env("LP_NUM_THREADS", "4")
 hl.env("NO_AT_BRIDGE", "1")
+hl.env("XMODIFIERS", "@im=fcitx")
+hl.env("QT_IM_MODULE", "fcitx")
 hl.env("OMARCHY_SESSION_ID", "hi3403-fast")
 hl.env("PATH", "/usr/local/bin:/usr/share/omarchy/bin:/usr/bin")
 
@@ -197,11 +208,69 @@ echo "foot.desktop" > /etc/xdg/xdg-terminals.list
 echo "foot.desktop" > /home/omarchy/.config/xdg-terminals.list
 sed -i 's/^font=.*/font=JetBrainsMono Nerd Font:size=9.5,Maple Mono NF CN:size=9.5/' /home/omarchy/.config/foot/foot.ini 2>/dev/null || true
 
+mkdir -p /etc/omarchy /home/omarchy/.config/fcitx5 /home/omarchy/.config/omarchy
+printf 'INPUT_METHOD=pinyin\n' > /etc/omarchy/input-method
+cat << 'FCITX' > /home/omarchy/.config/fcitx5/profile
+[Groups/0]
+Name=Default
+Default Layout=us
+DefaultIM=pinyin
+
+[Groups/0/Items/0]
+Name=keyboard-us
+Layout=
+
+[Groups/0/Items/1]
+Name=pinyin
+Layout=
+
+[GroupOrder]
+0=Default
+FCITX
+
+cat << 'SHELLJSON' > /home/omarchy/.config/omarchy/shell.json
+{
+  "version": 1,
+  "idle": { "screensaver": 600, "lock": 900 },
+  "bar": {
+    "position": "top",
+    "background": "none",
+    "layout": {
+      "left": [{ "id": "omarchy.menu" }, { "id": "omarchy.workspaces" }],
+      "centerBegin": [{ "id": "omarchy.indicators" }],
+      "center": [{ "id": "omarchy.clock", "format": "dddd HH:mm" }],
+      "centerEnd": [],
+      "right": [{ "id": "omarchy.agents" }, { "id": "omarchy.monitor" }, { "id": "omarchy.keyboard-layout" }]
+    }
+  },
+  "dock": {
+    "position": "bottom",
+    "visibility": "always",
+    "background": "auto",
+    "pinned": ["omarchy-agent", "Activity Monitor", "omarchy-terminal", "omarchy-launch-editor"]
+  },
+  "disabledPlugins": [
+    "omarchy.audio", "omarchy.battery", "omarchy.bluetooth", "omarchy.camera",
+    "omarchy.dev-gallery", "omarchy.disk-speedtest", "omarchy.dropbox", "omarchy.elsewhen",
+    "omarchy.emojis", "omarchy.fingerprint", "omarchy.idle", "omarchy.local-models",
+    "omarchy.lock", "omarchy.media", "omarchy.mv7plus", "omarchy.network",
+    "omarchy.nightlight", "omarchy.polkit", "omarchy.power", "omarchy.reminders",
+    "omarchy.remote-session", "omarchy.speedtest", "omarchy.system-update",
+    "omarchy.tailscale", "omarchy.weather", "omarchy.wifiqr"
+  ],
+  "plugins": []
+}
+SHELLJSON
+
 chown -R omarchy:omarchy /home/omarchy/.config
+su - omarchy -c 'OMARCHY_PATH=/usr/share/omarchy omarchy-input-method configure --defaults || true'
 CHROOT_EOF
 
 if [[ -d "$SCRIPT_DIR/chroot-bin" ]]; then
     install -m 0755 "$SCRIPT_DIR/chroot-bin/"* "$ROOT/usr/local/bin/"
+fi
+if [[ -f "$SCRIPT_DIR/omarchy-fastboot/apply_fastboot_patches.py" ]]; then
+    python3 "$SCRIPT_DIR/omarchy-fastboot/apply_fastboot_patches.py" "$ROOT"
 fi
 
 echo "[bootstrap] Omarchy aarch64 Agent OS rootfs ready at $ROOT"
