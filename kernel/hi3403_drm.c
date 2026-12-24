@@ -1,5 +1,7 @@
-// SPDX-License-Identifier: GPL-2.0
+// SPDX-License-Identifier: GPL-2.0-only
 /*
+ * Copyright (C) 2026 GitBubble
+ *
  * hi3403_drm.c - Extreme-Performance Atomic DRM/KMS Bridge for HiSilicon SS928V100 (Hi3403)
  *
  * Wraps the vendor GFBG / OT_VO MMZ scanout framebuffer (/dev/fb0) as a full
@@ -2095,6 +2097,6 @@ static void __exit hi3403_drm_exit(void)
 module_init(hi3403_drm_init);
 module_exit(hi3403_drm_exit);
 
-MODULE_AUTHOR("Antigravity");
+MODULE_AUTHOR("GitBubble");
 MODULE_DESCRIPTION(DRIVER_DESC);
-MODULE_LICENSE("GPL");
+MODULE_LICENSE("GPL v2");

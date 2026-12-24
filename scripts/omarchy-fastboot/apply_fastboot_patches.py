@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Apply idempotent Omarchy 4.6.2 QuickShell fast-boot patches inside rootfs."""
 import json
 import os

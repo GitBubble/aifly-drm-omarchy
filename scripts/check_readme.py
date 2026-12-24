@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Enforceable open-source README gate based on 5Mcv4He/github-readme-skill.
 
 Validates that a README.md satisfies the high-star landing-page contract before
@@ -14,6 +15,13 @@ from pathlib import Path
 DECORATIVE_EMOJIS = (
     "✨", "🚀", "💪", "🔥", "⭐", "🎉", "💎", "🌟", "🏆", "💯", "🎯", "👏", "🙌", "🥳", "⚡", "💥", "❤️", "💖",
 )
+
+FORBIDDEN_CHECKMARKS = (
+    "✓", "✗", "✅", "❌", "✔", "✘", "☑", "☒",
+)
+
+WHY_HEADING_RE = re.compile(r"^#{2,3}\s+(?:为什么|why\b)", re.I)
+RELEASE_NOTES_HEADING_RE = re.compile(r"^##\s+.*(release\s*notes|更新日志|版本记录|changelog)", re.I)
 
 BANNED_FLUFF = (
     "欢迎贡献",
@@ -63,6 +71,11 @@ def check_readme_text(text: str, max_lines: int = 200, forbid_zero_atc: bool = F
     first_hero_line = None
     has_install_code = False
     in_install_section = False
+    in_release_notes = False
+    has_release_notes = False
+    why_heading_lines: list[tuple[int, str]] = []
+    checkmark_lines: list[tuple[int, str]] = []
+    verbose_rn_lines: list[tuple[int, int]] = []
     prose_streak = 0
     max_prose_streak = 0
     bare_url_lines: list[tuple[int, str]] = []
@@ -84,16 +97,37 @@ def check_readme_text(text: str, max_lines: int = 200, forbid_zero_atc: bool = F
             prose_streak = 0
             continue
 
+        # Check checkmarks outside code blocks
+        found_cm = [c for c in FORBIDDEN_CHECKMARKS if c in raw]
+        if found_cm:
+            checkmark_lines.append((i, "".join(found_cm)))
+
         # Check heading
-        if stripped.startswith("## "):
-            if INSTALL_HEADING_RE.match(stripped):
-                if install_line is None:
-                    install_line = i
-                in_install_section = True
-            else:
-                in_install_section = False
+        if stripped.startswith("## ") or stripped.startswith("### "):
+            if WHY_HEADING_RE.match(stripped):
+                why_heading_lines.append((i, stripped))
+            if stripped.startswith("## "):
+                if INSTALL_HEADING_RE.match(stripped):
+                    if install_line is None:
+                        install_line = i
+                    in_install_section = True
+                    in_release_notes = False
+                elif RELEASE_NOTES_HEADING_RE.match(stripped):
+                    has_release_notes = True
+                    in_release_notes = True
+                    in_install_section = False
+                else:
+                    in_install_section = False
+                    in_release_notes = False
             prose_streak = 0
             continue
+
+        # Enforce concise Release Notes bullets (strip markdown link URLs before measuring)
+        if in_release_notes and re.match(r"^[-*]\s+", stripped):
+            visible = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", stripped)
+            visible = re.sub(r"`([^`]+)`", r"\1", visible)
+            if len(visible) > 130:
+                verbose_rn_lines.append((i, len(visible)))
 
         # Check image / <samp> hero demo before install
         if first_hero_line is None and i > 3:
@@ -142,10 +176,23 @@ def check_readme_text(text: str, max_lines: int = 200, forbid_zero_atc: bool = F
     if not has_table:
         errors.append("[BENCHMARK_TABLE] Missing quantitative comparison / benchmark Markdown table.")
 
-    # 6. No decorative emojis
+    # 6. No decorative emojis & no checkmarks/crosses
     found_emojis = [e for e in DECORATIVE_EMOJIS if e in text]
     if found_emojis:
-        errors.append(f"[EMOJI_DISCIPLINE] Decorative emojis forbidden: {' '.join(found_emojis)} (use only ✓ ✗ ✅ 📖).")
+        errors.append(f"[EMOJI_DISCIPLINE] Decorative emojis forbidden: {' '.join(found_emojis)}.")
+    if checkmark_lines:
+        sample = ", ".join(f"L{ln}:{cm}" for ln, cm in checkmark_lines[:5])
+        errors.append(f"[NO_CHECKMARKS] Checkmarks/crosses (✓ ✗ ✅ ❌) forbidden ({len(checkmark_lines)} line(s): {sample}).")
+
+    # 6b. No "为什么 / Why" preachy headings; require concise Release Notes
+    if why_heading_lines:
+        sample = ", ".join(f"L{ln}:{hd[:32]}" for ln, hd in why_heading_lines[:3])
+        errors.append(f"[NO_WHY_HEADING] Avoid '为什么/Why' headings ({sample}); use direct `## Release Notes`.")
+    if not has_release_notes:
+        errors.append("[RELEASE_NOTES] Missing concise `## Release Notes` section.")
+    if verbose_rn_lines:
+        sample = ", ".join(f"L{ln}({sz}c)" for ln, sz in verbose_rn_lines[:4])
+        errors.append(f"[CONCISE_BULLETS] Release Notes bullet too verbose (>130 chars): {sample}.")
 
     # 7. No bare URLs
     if bare_url_lines:
@@ -178,9 +225,14 @@ def self_test() -> int:
 A powerful web framework. Built with love.
 Visit https://example.com directly.
 欢迎贡献，如有问题请提 issue。
+## 为什么不用手工测试
+- ✓ 这是一个带勾叉的条目
 """
     bad_errs = check_readme_text(bad)
-    assert len(bad_errs) >= 6, f"Expected bad README to trigger >=6 errors, got {bad_errs}"
+    assert any("[NO_WHY_HEADING]" in e for e in bad_errs), bad_errs
+    assert any("[NO_CHECKMARKS]" in e for e in bad_errs), bad_errs
+    assert any("[RELEASE_NOTES]" in e for e in bad_errs), bad_errs
+    assert len(bad_errs) >= 9, f"Expected bad README to trigger >=9 errors, got {bad_errs}"
 
     good = """<p align="center">
   <samp>tool-demo --bench  ->  63.53 FPS | 0 KB leak</samp>
@@ -212,16 +264,18 @@ $ demo-tool run --all
 
 ---
 
-## 为什么不用手工逐个测试
+## Release Notes
 
-- ✓ 自动清旧产物，防止假阳性。
+### v1.0.0
+- 自动化拉取、编译并并发压测 48 个模型，退出后 MMZ 零泄漏。
+- 拆通道校验 Box / Cls 精度，拦截全张量 Cosine 假阳性。
 
 ## 实测对比
 
 | 方案 | 耗时 | 桌面共存 | MMZ 泄漏 |
 | --- | --- | --- | --- |
-| 传统脚本 | 45 min | ✗ 需关桌面 | 未检查 |
-| **DemoTool** | **3 min** | **✓ 1080p 在线** | **0 KB** |
+| 传统脚本 | 45 min | 需关桌面 | 未检查 |
+| **DemoTool** | **3 min** | **1080p 在线** | **0 KB** |
 
 ## 快速开始
 

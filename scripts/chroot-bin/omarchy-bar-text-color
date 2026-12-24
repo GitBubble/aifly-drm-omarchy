@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 # Memoized fast-path wrapper for omarchy-bar-text-color: caches ImageMagick
 # wallpaper luminance sampling keyed on wallpaper + bar edge + theme text color
 # (ignoring dynamic --spans jitter during widget startup) so every call takes <1ms.

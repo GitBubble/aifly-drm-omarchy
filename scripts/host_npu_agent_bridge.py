@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """
 Pre-warmed Hi3403 Dual-Core SVP_NNN NPU Agent PTY Bridge Server.
 

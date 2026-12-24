@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 # Skip full-screen 1080p software-decoded boot intro video on CPU-rendered SoCs
 # so QuickShell reveals the still wallpaper, top bar, and dock immediately at 0% idle CPU.
 mkdir -p "${HOME}/.local/state/omarchy"

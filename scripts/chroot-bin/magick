@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 # Fast BMP header identify wrapper (<1ms vs 600ms ImageMagick startup on Cortex-A55):
 # Handles QuickShell Background.qml's `magick identify -ping -format '%w %h' -- <file.bmp>`
 # directly from the 54-byte BMP header, falling back to /usr/bin/magick for everything else.
