@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -20,8 +21,17 @@ curl -fSL "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-${KVER_BASE}.tar.x
     "linux-${KVER_BASE}/include/drm" \
     "linux-${KVER_BASE}/include/linux/sync_file.h"
 
-# Fix out-of-tree TRACE_INCLUDE_PATH resolution in drm_trace.h
-sed -i 's|^#define TRACE_INCLUDE_PATH .*|#define TRACE_INCLUDE_PATH .|' \
-    "$DST/drivers/gpu/drm/drm_trace.h"
+# Fix out-of-tree TRACE_INCLUDE_PATH resolution in drm_trace.h (GPL-2.0 Section 2(a) patch)
+PATCH_FILE="$ROOT_DIR/kernel/patches/0001-drm-trace-out-of-tree-include-path.patch"
+if [[ ! -f "$PATCH_FILE" ]]; then
+    echo "[fetch_drm_core] ERROR: missing patch file $PATCH_FILE" >&2
+    exit 1
+fi
+if command -v patch >/dev/null 2>&1; then
+    patch -d "$DST" -p1 -N --batch < "$PATCH_FILE"
+else
+    sed -i 's|^#define TRACE_INCLUDE_PATH .*|#define TRACE_INCLUDE_PATH .|' \
+        "$DST/drivers/gpu/drm/drm_trace.h"
+fi
 
 echo "[fetch_drm_core] Ready."

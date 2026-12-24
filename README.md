@@ -16,7 +16,7 @@
   <img src="https://img.shields.io/badge/MMZ_BW_Saved-98.8%25--99.5%25-blue?style=flat-square" alt="MMZ BW Saved">
   <img src="https://img.shields.io/badge/Dual--Core_NPU-1.25_GiB_Online-orange?style=flat-square" alt="Dual-Core NPU">
   <img src="https://img.shields.io/badge/Kernel-6.6.86--hi3403-informational?style=flat-square" alt="Kernel 6.6.86-hi3403">
-  <img src="https://img.shields.io/badge/License-GPL--2.0_%2F_MIT-lightgrey?style=flat-square" alt="License">
+  <img src="https://img.shields.io/badge/License-GPL--2.0--only_%2F_MIT-lightgrey?style=flat-square" alt="License">
 </p>
 
 <br>
@@ -111,16 +111,17 @@ sudo make start-omarchy
 - [完整架构设计、内核 ABI 证明与实板拆分基准报告](docs/architecture-and-benchmarks.md)
 - [实板 `bench_drm_multiclip` 原始测试输出](reports/hi3403_drm_v2_bench.txt)
 - [前置纯内核 VO/HDMI 1080p60 保活底座 (`GitBubble/aifly-desktop-vo`)](https://github.com/GitBubble/aifly-desktop-vo)
-- [预编译 `6.6.86-hi3403` `.ko` 模块包与 1080p@30fps 实机演示视频下载](https://github.com/GitBubble/aifly-drm-omarchy/releases)
+- [1080p@30fps 实机演示视频与截图下载（Releases · 源码编译交付）](https://github.com/GitBubble/aifly-drm-omarchy/releases)
+- [双协议授权与边界说明（`GPL-2.0-only` / `MIT`）](LICENSE-NOTICE.md)
 
 <br>
 
 ---
 
 <p align="center">
-  <a href="docs/architecture-and-benchmarks.md">架构与基准报告</a> · <a href="reports/hi3403_drm_v2_bench.txt">实测日志</a> · <a href="https://github.com/GitBubble/aifly-drm-omarchy/releases">Releases</a> · <a href="https://github.com/GitBubble/aifly-desktop-vo">aifly-desktop-vo</a>
+  <a href="docs/architecture-and-benchmarks.md">架构与基准报告</a> · <a href="reports/hi3403_drm_v2_bench.txt">实测日志</a> · <a href="LICENSE-NOTICE.md">双协议说明</a> · <a href="https://github.com/GitBubble/aifly-drm-omarchy/releases">Releases</a> · <a href="https://github.com/GitBubble/aifly-desktop-vo">aifly-desktop-vo</a>
 </p>
 
 <p align="center">
-  <sub>GPL-2.0-only (kernel/, Kbuild) · MIT License (tools/, scripts/, docs/) · Empirically verified on HiSilicon Hi3403 (SS928V100)</sub>
+  <sub>GPL-2.0-only (kernel/, Kbuild) · MIT License (tools/, scripts/, docs/) · Source-Only Distribution · Empirically verified on HiSilicon Hi3403 (SS928V100)</sub>
 </p>

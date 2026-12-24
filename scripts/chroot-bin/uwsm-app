@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 # Fast direct launcher shim for uwsm-app in chroot/container sessions without
 # systemd --user: strips all uwsm flags (including -p KEY=VAL) and execs target.
 set -euo pipefail

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 # Instant zero-probe software-rendering marker for Hi3403 chroot sessions:
 # marks llvmpipe immediately without spawning 20 EGL probe subprocesses or
 # triggering a duplicate mid-boot hyprctl reload.

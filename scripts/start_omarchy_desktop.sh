@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 set -euo pipefail
 
 ROOT="${OMARCHY_ROOTFS:-/opt/omarchy_rootfs}"

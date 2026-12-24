@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Enforceable open-source README gate based on 5Mcv4He/github-readme-skill.
 
 Validates that a README.md satisfies the high-star landing-page contract before

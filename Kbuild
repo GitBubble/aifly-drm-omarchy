@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0
+# SPDX-License-Identifier: GPL-2.0-only
 # Out-of-tree Linux 6.6.86 DRM core + KMS/SHMEM helpers + hi3403_drm bridge
 
 DRM_SRC := linux-6.6.86/drivers/gpu/drm

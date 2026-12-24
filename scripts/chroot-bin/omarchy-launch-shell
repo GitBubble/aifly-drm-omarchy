@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 # Fast Hi3403 QuickShell launcher wrapper:
 # Skips the redundant second startup-cover QuickShell EGL process and supports
 # optional QT_QUICK_BACKEND override via OMARCHY_QS_BACKEND without touching

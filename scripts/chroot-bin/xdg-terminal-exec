@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 # Lightweight xdg-terminal-exec shim pointing directly to foot on Wayland.
 set -euo pipefail
 

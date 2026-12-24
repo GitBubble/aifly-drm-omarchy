@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 # Fast on-board Agent OS collector wrapper: refreshes only local Hi3403 NPU & Antigravity
 # records instead of spawning 24 cloud provider Python processes on 4x Cortex-A55.
 set -euo pipefail

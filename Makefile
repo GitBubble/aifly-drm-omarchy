@@ -1,10 +1,11 @@
+# SPDX-License-Identifier: MIT
 KVER ?= $(shell uname -r)
 KDIR ?= /lib/modules/$(KVER)/build
 PWD  := $(shell pwd)
 
 TOOLS := tools/verify_caps tools/bench_drm_multiclip tools/hi3403_tap_rec tools/uinput_ctl
 
-.PHONY: all fetch modules tools check check-readme bench load unload omarchy-rootfs start-omarchy package clean
+.PHONY: all fetch modules tools check check-readme check-license bench load unload omarchy-rootfs start-omarchy clean
 
 all: modules tools
 
@@ -43,16 +44,14 @@ bench: tools load
 check-readme:
 	python3 ./scripts/check_readme.py README.md
 
+check-license:
+	python3 ./scripts/check_license.py
+
 omarchy-rootfs:
 	./scripts/bootstrap_omarchy_rootfs.sh
 
 start-omarchy:
 	./scripts/start_omarchy_desktop.sh
-
-package: modules tools
-	mkdir -p dist
-	tar -czf dist/aifly-drm-$(KVER)-arm64-prebuilt.tar.gz \
-		*.ko scripts/ $(TOOLS) README.md docs/ LICENSE
 
 clean:
 	$(MAKE) -C $(KDIR) M=$(PWD) clean
